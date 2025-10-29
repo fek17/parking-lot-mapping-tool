@@ -29,7 +29,24 @@ pip install -r requirements.txt
 ```
 ### 3. Run the tool
 
-The main entry point is a Jupyter Notebook:
+#### Option A: PNG Image Detection (Simple & Fast)
+
+For quick parking lot detection on PNG images with visual output:
+
+```bash
+python detect_parking_lots.py --input your_image.png --output annotated_output.png
+```
+
+This will:
+- Detect parking lots in your PNG image
+- Output an annotated image with parking lots highlighted in red
+- Save a binary segmentation mask
+
+See [PNG_PARKING_DETECTION.md](PNG_PARKING_DETECTION.md) for detailed usage instructions.
+
+#### Option B: GeoTIFF Pipeline (Full Workflow)
+
+For satellite imagery with geographic coordinates and GeoJSON output:
 
 ```bash
 jupyter notebook main.ipynb
