@@ -134,9 +134,10 @@ Done! Check the output files:
 
 ## Troubleshooting
 
-**Model Download Issues**: The script downloads the model from Hugging Face on first run. Make sure you have:
+**Model Download Issues**: The script downloads the PyTorch Lightning checkpoint (`best_model.ckpt`) from Hugging Face on first run. Make sure you have:
 - Internet connection
-- Sufficient disk space (~500MB for the model)
+- Sufficient disk space (~1.5GB for the model)
+- The model will be cached in `.model_cache` folder for subsequent runs
 
 **Out of Memory Errors**: If you get CUDA out of memory errors:
 - Reduce `--tile-size` to 256 or 128

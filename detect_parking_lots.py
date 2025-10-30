@@ -15,11 +15,74 @@ import argparse
 import numpy as np
 import torch
 from PIL import Image
-import matplotlib.pyplot as plt
-from transformers import SegformerFeatureExtractor, SegformerForSemanticSegmentation
+from transformers import SegformerFeatureExtractor
 from torch import nn
-import shutil
 from tqdm import tqdm
+from huggingface_hub import hf_hub_download
+
+# Import the existing model classes
+from inference import SegformerFinetuner
+
+
+def download_model(model_name="UTEL-UIUC/SegFormer-large-parking", checkpoint_name="best_model.ckpt"):
+    """
+    Download the model checkpoint from Hugging Face.
+
+    Args:
+        model_name (str): Hugging Face model repository name.
+        checkpoint_name (str): Name of the checkpoint file.
+
+    Returns:
+        str: Path to the downloaded checkpoint file.
+    """
+    print(f"Downloading model from {model_name}...")
+    try:
+        checkpoint_path = hf_hub_download(
+            repo_id=model_name,
+            filename=checkpoint_name,
+            cache_dir=".model_cache"
+        )
+        print(f"Model downloaded to: {checkpoint_path}")
+        return checkpoint_path
+    except Exception as e:
+        print(f"Error downloading model: {e}")
+        sys.exit(1)
+
+
+def load_model(checkpoint_path, device='cpu'):
+    """
+    Load the SegFormer model from a PyTorch Lightning checkpoint.
+
+    Args:
+        checkpoint_path (str): Path to the .ckpt file.
+        device (str): Device to load the model on.
+
+    Returns:
+        tuple: (model, feature_extractor)
+    """
+    print("Loading model from checkpoint...")
+
+    # Define the id2label mapping (from the training)
+    id2label = {0: 'background', 1: 'parking_lot'}
+
+    # Create the model instance
+    model = SegformerFinetuner(id2label=id2label)
+
+    # Load the checkpoint
+    checkpoint = torch.load(checkpoint_path, map_location=device)
+    model.load_state_dict(checkpoint['state_dict'])
+
+    # Move to device and set to eval mode
+    model = model.to(device)
+    model.eval()
+
+    # Create feature extractor
+    feature_extractor = SegformerFeatureExtractor.from_pretrained(
+        "nvidia/segformer-b5-finetuned-cityscapes-1024-1024"
+    )
+
+    print("Model loaded successfully!")
+    return model, feature_extractor
 
 
 def split_image_into_tiles(img, tile_size=512):
@@ -81,10 +144,13 @@ def predict_tile(tile, feature_extractor, model, device='cpu'):
     inputs = feature_extractor(images=tile_pil, return_tensors="pt")
     pixel_values = inputs['pixel_values'].to(device)
 
+    # Create a dummy mask (not used during inference)
+    dummy_mask = torch.zeros((1, tile.shape[0], tile.shape[1]), dtype=torch.long).to(device)
+
     # Run inference
     with torch.no_grad():
-        outputs = model(pixel_values=pixel_values)
-        logits = outputs.logits
+        outputs = model.model(pixel_values=pixel_values, labels=dummy_mask)
+        logits = outputs[1]  # outputs are (loss, logits)
 
     # Upsample to original tile size
     upsampled_logits = nn.functional.interpolate(
@@ -197,17 +263,9 @@ def detect_parking_lots(input_path, output_path, model_name="UTEL-UIUC/SegFormer
     tiles, metadata = split_image_into_tiles(img_array, tile_size=tile_size)
     print(f"Created {len(tiles)} tiles")
 
-    # Load the model and feature extractor
-    print(f"Loading model: {model_name}...")
-    try:
-        feature_extractor = SegformerFeatureExtractor.from_pretrained(model_name)
-        model = SegformerForSemanticSegmentation.from_pretrained(model_name)
-        model.to(device)
-        model.eval()
-    except Exception as e:
-        print(f"Error loading model: {e}")
-        print("Make sure you have internet connection and the model exists on Hugging Face.")
-        return
+    # Download and load the model
+    checkpoint_path = download_model(model_name)
+    model, feature_extractor = load_model(checkpoint_path, device=device)
 
     # Run inference on each tile
     print("Running inference on tiles...")
